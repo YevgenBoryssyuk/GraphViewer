@@ -1,0 +1,112 @@
+﻿@page "/OWS"
+@implements IDisposable
+@inject GraphConsole GConsole
+@inject MatrixDebugger MDebugger
+@code
+{
+    protected override void OnInitialized()
+    {
+        GConsole.OnEntryChange += Rerender;
+        MDebugger.Rerender += Rerender;
+    }
+}
+
+<Splitter Width=@Width.Is100 Height=@Height.Is100 Direction=@SplitterDirection.Horizontal>
+    <SplitterSection Width=@Width.Is50 Height=@Height.Is100 Border=@Border.Is2.Dark>
+        <Div Class="flex h-full w-full flex-col space-y-[5px] p-[5px]">
+            <Div Class="flex h-[2em] w-full flex-none flex-row items-center justify-center gap-[5px]">
+                <Button Class="aspect-square h-full w-auto" Border=@Border.Is2.Dark Disabled=@MDebugger.Running Clicked=@OnStartClick>▶</Button>
+                <Button Class="aspect-square h-full w-auto" Border=@Border.Is2.Dark Disabled=@(!MDebugger.Running) Clicked=@OnStopClick>⏹</Button>
+            </Div>
+            <Addons>
+                <Addon>
+                    <Check TValue="bool" @bind-Checked=@MDebugger.RookOperator />
+                    <AddonLabel Flex=@Flex.Row.AlignItems.Center TextColor=@TextColor.Black50>RookOperator</AddonLabel>
+                </Addon>
+            </Addons>
+            <Addons>
+                <Addon>
+                    <Check TValue="bool" @bind-Checked=@MDebugger.BishopOperator />
+                    <AddonLabel Flex=@Flex.Row.AlignItems.Center TextColor=@TextColor.Black50>BishopOperator</AddonLabel>
+                </Addon>
+            </Addons>
+            <Addons>
+                <Addon>
+                    <AddonLabel Flex=@Flex.Row.AlignItems.Center TextColor=@TextColor.Black50>Rows</AddonLabel>
+                    <NumericEdit TValue="int" Min=@(1) @bind-Value=@MDebugger.Rows />
+                </Addon>
+            </Addons>
+            <Addons>
+                <Addon>
+                    <AddonLabel Flex=@Flex.Row.AlignItems.Center TextColor=@TextColor.Black50>Columns</AddonLabel>
+                    <NumericEdit TValue="int" Min=@(1) @bind-Value=@MDebugger.Columns />
+                </Addon>
+            </Addons>
+            <Div Class="flex h-auto w-full grow flex-col p-[2px]" Border=@Border.Rounded.Is2.Dark>
+                @foreach(string str in GConsole.Entry.Split(Environment.NewLine))
+                {
+                    <Div Class="h-auto w-full">@str</Div>
+                }
+            </Div>
+        </Div>
+    </SplitterSection>
+    <SplitterSection Width=@Width.Is50 Height=@Height.Is100 Border=@Border.Is2.Dark Display=@Display.Flex Flex=@Flex.Column>
+        @foreach((int index, List<CellState> row) in MDebugger.Matrix.Index())
+        {
+            <Div Display=@Display.Flex Flex=@Flex.Grow.Is1.Row Border=@Border.Is1>
+                @foreach((int index2, CellState cell) in row.Index())
+                {
+                    int row_index = index;
+                    int column_index = index2;
+                    <Div Display=@Display.Flex Flex=@Flex.Grow.Is1.AlignItems.Center.JustifyContent.Center Border=@Border.Is1 Background=@CellColor(cell) @onclick=@OnCellClick Class="hover:cursor-pointer">@CellText(cell)</Div>
+
+                    Background CellColor(CellState cell)
+                    {
+                        return cell switch
+                        {
+                            CellState.Wall => Background.Dark,
+                            CellState.Source => Background.Success,
+                            CellState.Destination => Background.Info,
+                            CellState.PathPart => Background.Danger,
+                            _ => Background.Light
+                        };
+                    }
+                    string CellText(CellState cell)
+                    {
+                        return cell switch
+                        {
+                            CellState.Common or CellState.Wall or CellState.Source or CellState.Destination or CellState.PathPart => "",
+                            _ => cell.ToString()
+                        };
+                    }
+                    void OnCellClick()
+                    {
+                        MDebugger.ShiftCellState(row_index, column_index);
+                    }
+                }
+            </Div>
+        }
+    </SplitterSection>
+</Splitter>
+
+@code
+{
+    private void Rerender()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+    private async void OnStartClick()
+    {
+        await MDebugger.OWS_Run();
+    }
+    private void OnStopClick()
+    {
+        MDebugger.Stop();
+    }
+
+    public void Dispose()
+    {
+        GConsole.OnEntryChange -= Rerender;
+        MDebugger.Rerender -= Rerender;
+    }
+}

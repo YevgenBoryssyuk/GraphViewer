@@ -1,0 +1,196 @@
+﻿@page "/"
+@inject GraphConsole GConsole
+@inject DfsDebugger DfsDebugger
+@inject BfsDebugger BfsDebugger
+@inject BlazorDiagram BlazorDiagram
+@code
+{
+	protected override void OnInitialized()
+	{
+		GConsole.OnEntryChange += Rerender;
+		DfsDebugger.Rerender += Rerender;
+		BfsDebugger.Rerender += Rerender;
+	}
+}
+
+<Layout>
+	<LayoutContent>
+		@if(Type is SearchType.DepthFirst or SearchType.BreadthFirst)
+		{
+			<GraphCanvas />
+		}
+		else
+		{
+			
+		}
+	</LayoutContent>
+	<LayoutFooter Flex=Flex.Row Border=Border.Dark.OnAll>
+		<Div Flex=Flex.Column.JustifyContent.Center Margin=Margin.Is1>
+			<Dropdown>
+				<DropdownToggle Border=Border.Dark.OnAll>
+					@(Type switch
+					{
+						SearchType.DepthFirst => "Пошук вглибину",
+						SearchType.BreadthFirst => "Пошук вширину",
+						_ => "Виберіть тип пошуку"
+					})
+				</DropdownToggle>
+				<DropdownMenu>
+					<DropdownItem Clicked=@(void() => { Type = SearchType.DepthFirst; })>Пошук вглибину</DropdownItem>
+					<DropdownItem Clicked=@(void() => { Type = SearchType.BreadthFirst; })>Пошук вширину</DropdownItem>
+				</DropdownMenu>
+			</Dropdown>
+			<Button Border=Border.Dark.OnAll Margin=Margin.Is1.FromTop Flex=Flex.Row.JustifyContent.Center Disabled=@(DfsDebugger.Running || BfsDebugger.Running) Clicked=OnStartClick>Старт</Button>
+			<Button Border=Border.Dark.OnAll Margin=Margin.Is1.FromTop Flex=Flex.Row.JustifyContent.Center Disabled=@(!DfsDebugger.Running && !BfsDebugger.Running) Clicked=OnStopClick>Стоп</Button>
+		</Div>
+		<Div Flex=Flex.Column.JustifyContent.Center Margin=Margin.Is1>
+			<Addons Margin=Margin.Is1.FromBottom>
+				<Addon AddonType=AddonType.Start Background=Background.Transparent>
+					<Text Padding=Padding.Is1 Flex=Flex.AlignItems.Center>Початкова вершина</Text>
+				</Addon>
+				<Addon AddonType=AddonType.Body Background=Background.Transparent>
+					<NumericEdit @bind-Value=Start Min=0 Background=Background.Transparent TextColor=TextColor.Dark />
+				</Addon>
+			</Addons>
+			<Addons Margin=Margin.Is1.FromBottom>
+				<Addon AddonType=AddonType.Start Background=Background.Transparent>
+					<Text Padding=Padding.Is1 Flex=Flex.AlignItems.Center>Кінцева вершина</Text>
+				</Addon>
+				<Addon AddonType=AddonType.Body Background=Background.Transparent>
+					<NumericEdit @bind-Value=End Min=0 Background=Background.Transparent TextColor=TextColor.Dark />
+				</Addon>
+			</Addons>
+			<Addons>
+				<Addon AddonType=AddonType.Start Background=Background.Transparent Border=Border.Dark.OnEnd>
+					<Text Padding=Padding.Is1 Flex=Flex.AlignItems.Center>Реверс</Text>
+				</Addon>
+				<Addon AddonType=AddonType.End Background=Background.Transparent>
+					<Check @bind-Checked=ReverseOrder Margin=Margin.Is1 />
+				</Addon>
+			</Addons>
+		</Div>
+		<Div Flex=Flex.Grow.Is1.Column Border=Border.Dark.OnAll.Rounded Margin=Margin.Is1 Padding=Padding.Is2>
+			@foreach (string str in GConsole.Entry.Split(Environment.NewLine))
+			{
+				<Div Class="h-auto w-full" TextSize=TextSize.ExtraSmall>@str</Div>
+			}
+		</Div>
+	</LayoutFooter>
+</Layout>
+
+@code
+{
+	private SearchType Type { get; set; }
+	private bool ReverseOrder { get; set; } = false;
+	private int Start
+	{
+		get => field;
+		set
+		{
+			field = value;
+			SetSourceNode();
+		}
+	}
+	private int End
+	{
+		get => field;
+		set
+		{
+			field = value;
+			SetDestinationNode();
+		}
+	}
+
+	private ValueTask SetSourceNode()
+	{
+		if (BlazorDiagram.Nodes.FirstOrDefault(node => node.Order == Start) is not GraphNode.Model node)
+		{
+			return ValueTask.CompletedTask;
+		}
+		if ((node.State & GraphNode.State.Destination) is not 0)
+		{
+			var model = BlazorDiagram.Nodes.FirstOrDefault(node => node is GraphNode.Model graph_node && (graph_node.State & GraphNode.State.Source) is not 0) as GraphNode.Model;
+			model?.State |= GraphNode.State.Destination;
+			model?.State &= ~GraphNode.State.Source;
+			model?.Refresh();
+		}
+		node.State |= GraphNode.State.Source;
+		node.State &= ~GraphNode.State.Destination;
+		foreach (NodeModel base_node in BlazorDiagram.Nodes)
+		{
+			if (base_node is GraphNode.Model node2 && node2 != node)
+			{
+				node2.State &= ~GraphNode.State.Source;
+				node2.Refresh();
+			}
+		}
+		node.Refresh();
+		InvokeAsync(StateHasChanged);
+		return ValueTask.CompletedTask;
+	}
+	private ValueTask SetDestinationNode()
+	{
+		if (BlazorDiagram.Nodes.FirstOrDefault(node => node.Order == End) is not GraphNode.Model node)
+		{
+			return ValueTask.CompletedTask;
+		}
+		if ((node.State & GraphNode.State.Source) is not 0)
+		{
+			var model = BlazorDiagram.Nodes.FirstOrDefault(node => node is GraphNode.Model graph_node && (graph_node.State & GraphNode.State.Destination) is not 0) as GraphNode.Model;
+			model?.State |= GraphNode.State.Source;
+			model?.State &= ~GraphNode.State.Destination;
+			model?.Refresh();
+		}
+		node.State |= GraphNode.State.Destination;
+		node.State &= ~GraphNode.State.Source;
+		foreach (NodeModel base_node in BlazorDiagram.Nodes)
+		{
+			if (base_node is GraphNode.Model node2 && node2 != node)
+			{
+				node2.State &= ~GraphNode.State.Destination;
+				node2.Refresh();
+			}
+		}
+		node.Refresh();
+		InvokeAsync(StateHasChanged);
+		return ValueTask.CompletedTask;
+	}
+
+	private void Rerender()
+	{
+		InvokeAsync(StateHasChanged);
+	}
+	private async void OnStartClick()
+	{
+		if(Type == SearchType.DepthFirst)
+		{
+			await DfsDebugger.RunAsync(BlazorDiagram, ReverseOrder);
+			return;
+		}
+		await BfsDebugger.RunAsync(BlazorDiagram, ReverseOrder);
+	}
+	private void OnStopClick()
+	{
+		if(Type == SearchType.DepthFirst)
+		{
+			DfsDebugger.Stop(BlazorDiagram);
+			return;
+		}
+		BfsDebugger.Stop(BlazorDiagram);
+	}
+
+	public void Dispose()
+	{
+		GConsole.OnEntryChange -= Rerender;
+		DfsDebugger.Rerender -= Rerender;
+		BfsDebugger.Rerender -= Rerender;
+	}
+
+	public enum SearchType
+	{
+		DepthFirst,
+		BreadthFirst,
+		OneWaySearch,
+		TwoWaySearch,
+	}
+}
